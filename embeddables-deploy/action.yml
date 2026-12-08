@@ -90,7 +90,7 @@ runs:
         trap 'rm -rf -- "$work"' EXIT
         mkdir -- "$work/embeddables"
         ln -s -- "$config" "$work/embeddables/config.yaml"
-        for dir in forms protocols; do
+        for dir in forms _protocols; do
           if [[ -d "${config%/*}/$dir" ]]; then
             ln -s -- "${config%/*}/$dir" "$work/embeddables/$dir"
           fi

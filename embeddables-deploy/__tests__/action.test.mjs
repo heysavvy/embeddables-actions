@@ -74,13 +74,16 @@ test('validates the selected config and adjacent schemas without touching the de
     [[ $(<embeddables/config.yaml) == selected ]] || exit 41
     [[ $(<embeddables/forms/example/schema.yaml) == schema ]] || exit 42
     [[ $(<package.json) == '{}' ]] || exit 43
+    [[ $(<embeddables/_protocols/p_email/20260803.0.1/schema.ts) == protocol ]] || exit 44
     mkdir embeddables/_dist
     printf 'validated\\n'
   `, undefined, 'configs with spaces/preview.yml', cwd => {
     mkdirSync(join(cwd, 'configs with spaces/forms/example'), { recursive: true })
+    mkdirSync(join(cwd, 'configs with spaces/_protocols/p_email/20260803.0.1'), { recursive: true })
     mkdirSync(join(cwd, 'embeddables'))
     writeFileSync(join(cwd, 'configs with spaces/preview.yml'), 'selected')
     writeFileSync(join(cwd, 'configs with spaces/forms/example/schema.yaml'), 'schema')
+    writeFileSync(join(cwd, 'configs with spaces/_protocols/p_email/20260803.0.1/schema.ts'), 'protocol')
     writeFileSync(join(cwd, 'embeddables/config.yaml'), 'default')
     writeFileSync(join(cwd, 'package.json'), '{}')
   })
