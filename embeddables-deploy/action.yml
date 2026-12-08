@@ -31,10 +31,9 @@ inputs:
     default: embeddables/config.yaml
   build:
     description: >
-      Run the project's installed em build before upload. Set to 'false' to
-      skip this validation, for example if the workflow already ran em build.
+      Set to 'true' to run the project's installed em build before upload.
     required: false
-    default: 'true'
+    default: 'false'
   deploy-config:
     description: >
       Upload embeddables/config.yaml (with form schemas merged) to the project

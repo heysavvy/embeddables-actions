@@ -12,7 +12,7 @@ function runBuild(cli, build, config, setup) {
   assert.deepEqual(doc.errors, [])
   const action = doc.toJS()
   assert.equal(action.runs.using, 'composite')
-  assert.equal(action.inputs.build.default, 'true')
+
   const [step, deploy] = action.runs.steps
   assert.equal(step.id, 'build')
 
@@ -40,8 +40,18 @@ function runBuild(cli, build, config, setup) {
   return result
 }
 
-test('runs the project-installed em build by default without deployment credentials', () => {
-  const result = runBuild('[[ "$#" -eq 1 && "$1" == build ]] || exit 42; printf "build ran\\n"')
+test('omitting build skips em build even when the CLI is installed', () => {
+  const result = runBuild('exit 42')
+  assert.equal(result.status, 0, result.stderr)
+})
+
+test('omitting build does not require the CLI', () => {
+  const result = runBuild()
+  assert.equal(result.status, 0, result.stderr)
+})
+
+test('build true runs the project-installed em build without deployment credentials', () => {
+  const result = runBuild('[[ "$#" -eq 1 && "$1" == build ]] || exit 42; printf "build ran\\n"', 'true')
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stdout, 'build ran\n')
 })
@@ -58,13 +68,13 @@ test('rejects unsupported build values rather than silently skipping', () => {
 })
 
 test('fails the check when em build fails', () => {
-  const result = runBuild('printf "Invalid config\\n" >&2; exit 7')
+  const result = runBuild('printf "Invalid config\\n" >&2; exit 7', 'true')
   assert.equal(result.status, 7)
   assert.match(result.stderr, /Invalid config/)
 })
 
 test('fails with setup guidance when the CLI is not installed', () => {
-  const result = runBuild()
+  const result = runBuild(undefined, 'true')
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /install.*dependencies/i)
 })
@@ -77,7 +87,7 @@ test('validates the selected config and adjacent schemas without touching the de
     [[ $(<embeddables/_protocols/p_email/20260803.0.1/schema.ts) == protocol ]] || exit 44
     mkdir embeddables/_dist
     printf 'validated\\n'
-  `, undefined, 'configs with spaces/preview.yml', cwd => {
+  `, 'true', 'configs with spaces/preview.yml', cwd => {
     mkdirSync(join(cwd, 'configs with spaces/forms/example'), { recursive: true })
     mkdirSync(join(cwd, 'configs with spaces/_protocols/p_email/20260803.0.1'), { recursive: true })
     mkdirSync(join(cwd, 'embeddables'))
@@ -92,7 +102,7 @@ test('validates the selected config and adjacent schemas without touching the de
 })
 
 test('fails when the selected config is missing even if a default config exists', () => {
-  const result = runBuild('exit 0', undefined, 'configs/missing.yml', cwd => {
+  const result = runBuild('exit 0', 'true', 'configs/missing.yml', cwd => {
     mkdirSync(join(cwd, 'embeddables'))
     writeFileSync(join(cwd, 'embeddables/config.yaml'), 'default')
   })
