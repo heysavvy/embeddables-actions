@@ -99,6 +99,24 @@ test('readPreviewConfig accepts install and dev and still returns the build keys
   })
 })
 
+for (const [line, key] of [
+  ['install: ""', 'install'],
+  ['dev: "  "', 'dev'],
+  ['dev: 123', 'dev'],
+  ['install: null', 'install'],
+]) {
+  test(`readPreviewConfig rejects ${line}`, () => {
+    const text = CONFIG.replace(
+      '      client: dist/client\n',
+      `      client: dist/client\n      ${line}\n`,
+    )
+    assert.throws(
+      () => readPreviewConfig(text),
+      { message: `embeddables/config.yaml hosting.apps[0].${key} must be a non-empty string.` },
+    )
+  })
+}
+
 test('readPreviewConfig rejects an unknown hosting app key', () => {
   const text = CONFIG.replace(
     '      client: dist/client\n',

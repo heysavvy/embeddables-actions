@@ -217,6 +217,14 @@ function validateHostingApp(app, index) {
   if (typeof slug !== 'string' || slug.length < 3 || slug.length > 12 || !HOSTING_SLUG.test(slug)) {
     throw new Error(`embeddables/config.yaml hosting.apps[${index}].slug must be a hosting slug.`)
   }
+  for (const key of ['install', 'dev']) {
+    const value = app[key]
+    if (value !== undefined && (typeof value !== 'string' || value.trim() === '')) {
+      throw new Error(
+        `embeddables/config.yaml hosting.apps[${index}].${key} must be a non-empty string.`,
+      )
+    }
+  }
   return {
     slug,
     server: relativeDir(app.server, `hosting.apps[${index}].server`),
