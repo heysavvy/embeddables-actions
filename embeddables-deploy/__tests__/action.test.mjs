@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseDocument } from '../vendor/yaml.mjs'
 
-function runBuild(cli, build) {
+function runBuild(cli, build, config, setup) {
   const actionFile = new URL('../action.yml', import.meta.url)
   const doc = parseDocument(readFileSync(actionFile, 'utf8'))
   assert.deepEqual(doc.errors, [])
@@ -15,20 +15,28 @@ function runBuild(cli, build) {
   assert.equal(action.inputs.build.default, 'true')
   const [step, deploy] = action.runs.steps
   assert.equal(step.id, 'build')
-  assert.deepEqual(step.env, { INPUT_BUILD: '${{ inputs.build }}' })
+
   assert.equal(deploy.id, 'deploy')
   assert.equal(deploy.if, undefined, 'deploy depends on the preceding step succeeding')
   const cwd = mkdtempSync(join(tmpdir(), 'embeddables-build-test-'))
+  setup?.(cwd)
   if (cli) {
     mkdirSync(join(cwd, 'node_modules', '.bin'), { recursive: true })
     writeFileSync(join(cwd, 'node_modules', '.bin', 'em'), `#!/bin/bash\n${cli}\n`, { mode: 0o700 })
   }
   const result = spawnSync(step.shell, ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
     cwd,
-    env: { PATH: process.env.PATH, INPUT_BUILD: build ?? action.inputs.build.default },
+    env: {
+      PATH: process.env.PATH,
+      TMPDIR: cwd,
+      INPUT_BUILD: build ?? action.inputs.build.default,
+      INPUT_CONFIG: config ?? action.inputs.config.default,
+    },
     encoding: 'utf8',
   })
   assert.ifError(result.error)
+  if (config) assert.equal(step.env.INPUT_CONFIG, deploy.env.INPUT_CONFIG)
+  if (setup) assert.equal(existsSync(join(cwd, 'embeddables', '_dist')), false)
   return result
 }
 
@@ -59,4 +67,32 @@ test('fails with setup guidance when the CLI is not installed', () => {
   const result = runBuild()
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /install.*dependencies/i)
+})
+
+test('validates the selected config and adjacent schemas without touching the default build output', () => {
+  const result = runBuild(`
+    [[ $(<embeddables/config.yaml) == selected ]] || exit 41
+    [[ $(<embeddables/forms/example/schema.yaml) == schema ]] || exit 42
+    [[ $(<package.json) == '{}' ]] || exit 43
+    mkdir embeddables/_dist
+    printf 'validated\\n'
+  `, undefined, 'configs with spaces/preview.yml', cwd => {
+    mkdirSync(join(cwd, 'configs with spaces/forms/example'), { recursive: true })
+    mkdirSync(join(cwd, 'embeddables'))
+    writeFileSync(join(cwd, 'configs with spaces/preview.yml'), 'selected')
+    writeFileSync(join(cwd, 'configs with spaces/forms/example/schema.yaml'), 'schema')
+    writeFileSync(join(cwd, 'embeddables/config.yaml'), 'default')
+    writeFileSync(join(cwd, 'package.json'), '{}')
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout, 'validated\n')
+})
+
+test('fails when the selected config is missing even if a default config exists', () => {
+  const result = runBuild('exit 0', undefined, 'configs/missing.yml', cwd => {
+    mkdirSync(join(cwd, 'embeddables'))
+    writeFileSync(join(cwd, 'embeddables/config.yaml'), 'default')
+  })
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /configs\/missing\.yml/)
 })

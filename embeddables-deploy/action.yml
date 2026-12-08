@@ -63,17 +63,44 @@ runs:
       shell: bash
       env:
         INPUT_BUILD: ${{ inputs.build }}
+        INPUT_CONFIG: ${{ inputs.config }}
       run: |
         case "$INPUT_BUILD" in
           false) exit 0 ;;
           true) ;;
           *) printf '%s\n' 'The build input must be true or false.' >&2; exit 1 ;;
         esac
+        cd -- "${GITHUB_WORKSPACE:-$PWD}"
         if [[ ! -x ./node_modules/.bin/em ]]; then
           printf '%s\n' 'Install the project dependencies (including @embeddables/em-cli) before running Embeddables Deploy, or set build to false if em build already ran.' >&2
           exit 1
         fi
-        exec ./node_modules/.bin/em build
+        config=$(node -p 'require("node:path").join(process.cwd(), process.env.INPUT_CONFIG || "embeddables/config.yaml")')
+        if [[ "$config" == "$PWD/embeddables/config.yaml" ]]; then
+          exec ./node_modules/.bin/em build
+        fi
+        if [[ ! -f "$config" ]]; then
+          printf 'Config not found: %s\n' "$config" >&2
+          exit 1
+        fi
+        # The CLI reads embeddables/config.yaml and writes _dist relative to cwd.
+        # Give it the deploy config and its adjacent schemas without overwriting
+        # the checkout's default config or generated files.
+        work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/embeddables-build.XXXXXX")
+        trap 'rm -rf -- "$work"' EXIT
+        mkdir -- "$work/embeddables"
+        ln -s -- "$config" "$work/embeddables/config.yaml"
+        for dir in forms protocols; do
+          if [[ -d "${config%/*}/$dir" ]]; then
+            ln -s -- "${config%/*}/$dir" "$work/embeddables/$dir"
+          fi
+        done
+        ln -s -- "$PWD/node_modules" "$work/node_modules"
+        if [[ -f package.json ]]; then
+          ln -s -- "$PWD/package.json" "$work/package.json"
+        fi
+        cd -- "$work"
+        ./node_modules/.bin/em build
     - id: deploy
       shell: bash
       env:
