@@ -2,6 +2,43 @@
 
 GitHub Actions for Embeddables customers.
 
+## `embeddables-build`
+
+Runs `em build` as a standalone check before merge. It uses the consumer's installed `@embeddables/em-cli` from `node_modules/.bin` at the repository root. It does not install packages, upload project config, or deploy, and it does not need a deploy key. Keep your existing deploy workflow unchanged.
+
+1. Add `.github/workflows/embeddables-build.yml` to the consumer repository. Replace `<released-ref>` with a reviewed commit SHA or release that includes `embeddables-build`. This example uses pnpm and Node 22; use the project's existing Node and package manager setup (for npm, omit the pnpm setup step, set `cache: npm`, and run `npm ci`).
+
+   ```yaml
+   name: Embeddables validation
+   on:
+     pull_request:
+     merge_group:
+
+   permissions:
+     contents: read
+
+   jobs:
+     em-build:
+       name: Embeddables Build
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v4
+           with:
+             persist-credentials: false
+         - uses: pnpm/action-setup@v4
+         - uses: actions/setup-node@v4
+           with:
+             node-version: 22
+             cache: pnpm
+         - run: pnpm install --frozen-lockfile
+         - uses: heysavvy/embeddables-actions/embeddables-build@<released-ref>
+   ```
+
+2. Run it on a PR, then require the **Embeddables Build** status check in the target branch's ruleset or branch protection (select GitHub Actions as the source if available). Use this job name only once in the consumer repository. Keep the default checkout so the PR check validates GitHub's merge commit and, when applicable, the merge queue check validates the merge group. If not using a merge queue, enable **Require branches to be up to date before merging** so a stale check cannot authorize a merge against a newer base. Do not add path filters or ignore failures on this required job.
+3. On a pilot PR, confirm that a failing `em build` blocks merge and that a corrected revision passes the required check. If you use merge queue, verify the check also runs on a real `merge_group` event.
+
+A required status check does not by itself prevent changes to the workflow definition. If contributors must not be able to weaken the gate, require code-owner review for workflow changes or use a centrally managed required workflow.
+
 ## `embeddables-deploy`
 
 Deploys a Worker build to Embeddables hosting. Every push gets a commit URL and a branch URL on `embd.co`. A push to the app's production branch (usually `main`) also goes live on the production hostname and any custom domains.
