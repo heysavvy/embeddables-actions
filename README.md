@@ -28,6 +28,7 @@ Before the hosting deploy, each run uploads `embeddables/config.yaml`, with each
    ```
 
    `server` and `client` are build output folders, relative to the repository root.
+   `install` and `dev` are optional shell commands.
 
 4. Add the workflow:
 

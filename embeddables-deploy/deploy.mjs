@@ -12,7 +12,7 @@ import { parseDocument } from './vendor/yaml.mjs'
 
 const API_VERSION = '2022-11-28'
 const HOSTING_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-const APP_KEYS = new Set(['slug', 'server', 'client'])
+const APP_KEYS = new Set(['slug', 'server', 'client', 'install', 'dev'])
 
 export function readPreviewConfig(text, appSlug) {
   const document = parseConfigDocument(text)

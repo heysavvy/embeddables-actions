@@ -88,6 +88,28 @@ test('readPreviewConfig reads a dash on its own line and an inline comment', () 
   assert.equal(readPreviewConfig(commented).app.slug, 'funnel')
 })
 
+test('readPreviewConfig accepts install and dev and still returns the build keys', () => {
+  const text = CONFIG.replace(
+    '      client: dist/client\n',
+    '      client: dist/client\n      install: pnpm install\n      dev: pnpm dev\n',
+  )
+  assert.deepEqual(readPreviewConfig(text), {
+    projectId: PROJECT_ID,
+    app: { slug: 'funnel', server: 'dist/server', client: 'dist/client' },
+  })
+})
+
+test('readPreviewConfig rejects an unknown hosting app key', () => {
+  const text = CONFIG.replace(
+    '      client: dist/client\n',
+    '      client: dist/client\n      extra: true\n',
+  )
+  assert.throws(
+    () => readPreviewConfig(text),
+    { message: 'embeddables/config.yaml hosting.apps[0] contains unknown key "extra".' },
+  )
+})
+
 test('readPreviewConfig reads a flow-style hosting app', () => {
   const text = [
     `projectId: "${PROJECT_ID}"`,
@@ -278,6 +300,25 @@ const CONFIG_WITH_FORM = CONFIG_WITH_PAGES.replace('forms:', `forms:\n  - id: ${
 function assertValidYaml(output) {
   assert.equal(parseDocument(output).errors.length, 0)
 }
+
+test('assembleDeployConfig keeps install and dev on the uploaded hosting app', () => {
+  const text = CONFIG_WITH_PAGES.replace(
+    '      client: dist/client\n',
+    '      client: dist/client\n      install: pnpm install\n      dev: pnpm dev\n',
+  )
+  const output = assembleDeployConfig(text, () => {
+    throw new Error('no schema should be read')
+  })
+  const document = JSON.parse(output)
+  assert.deepEqual(document.hosting.apps[0], {
+    slug: 'funnel',
+    server: 'dist/server',
+    client: 'dist/client',
+    install: 'pnpm install',
+    dev: 'pnpm dev',
+  })
+  assert.deepEqual(document.pages, [{ path: '/quiz', title: 'Quiz' }])
+})
 
 test('assembleDeployConfig keeps every section when there are no forms', () => {
   const output = assembleDeployConfig(CONFIG_WITH_PAGES, () => {
