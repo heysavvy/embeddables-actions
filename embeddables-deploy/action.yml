@@ -29,6 +29,12 @@ inputs:
     description: Path to embeddables/config.yaml from the repository root.
     required: false
     default: embeddables/config.yaml
+  build:
+    description: >
+      Run the project's installed em build before upload. Set to 'false' to
+      skip this validation, for example if the workflow already ran em build.
+    required: false
+    default: 'true'
   deploy-config:
     description: >
       Upload embeddables/config.yaml (with form schemas merged) to the project
@@ -52,6 +58,22 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: build
+      name: Run em build
+      shell: bash
+      env:
+        INPUT_BUILD: ${{ inputs.build }}
+      run: |
+        case "$INPUT_BUILD" in
+          false) exit 0 ;;
+          true) ;;
+          *) printf '%s\n' 'The build input must be true or false.' >&2; exit 1 ;;
+        esac
+        if [[ ! -x ./node_modules/.bin/em ]]; then
+          printf '%s\n' 'Install the project dependencies (including @embeddables/em-cli) before running Embeddables Deploy, or set build to false if em build already ran.' >&2
+          exit 1
+        fi
+        exec ./node_modules/.bin/em build
     - id: deploy
       shell: bash
       env:

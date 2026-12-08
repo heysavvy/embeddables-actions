@@ -4,17 +4,20 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { parseDocument } from '../../embeddables-deploy/vendor/yaml.mjs'
+import { parseDocument } from '../vendor/yaml.mjs'
 
-function runBuild(cli) {
+function runBuild(cli, build) {
   const actionFile = new URL('../action.yml', import.meta.url)
-  assert.doesNotThrow(() => readFileSync(actionFile), 'the build-only action must exist')
   const doc = parseDocument(readFileSync(actionFile, 'utf8'))
   assert.deepEqual(doc.errors, [])
   const action = doc.toJS()
   assert.equal(action.runs.using, 'composite')
-  assert.equal(action.runs.steps.length, 1)
-  const [step] = action.runs.steps
+  assert.equal(action.inputs.build.default, 'true')
+  const [step, deploy] = action.runs.steps
+  assert.equal(step.id, 'build')
+  assert.deepEqual(step.env, { INPUT_BUILD: '${{ inputs.build }}' })
+  assert.equal(deploy.id, 'deploy')
+  assert.equal(deploy.if, undefined, 'deploy depends on the preceding step succeeding')
   const cwd = mkdtempSync(join(tmpdir(), 'embeddables-build-test-'))
   if (cli) {
     mkdirSync(join(cwd, 'node_modules', '.bin'), { recursive: true })
@@ -22,17 +25,28 @@ function runBuild(cli) {
   }
   const result = spawnSync(step.shell, ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
     cwd,
-    env: { PATH: process.env.PATH },
+    env: { PATH: process.env.PATH, INPUT_BUILD: build ?? action.inputs.build.default },
     encoding: 'utf8',
   })
   assert.ifError(result.error)
   return result
 }
 
-test('runs the project-installed em build without deployment credentials', () => {
+test('runs the project-installed em build by default without deployment credentials', () => {
   const result = runBuild('[[ "$#" -eq 1 && "$1" == build ]] || exit 42; printf "build ran\\n"')
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stdout, 'build ran\n')
+})
+
+test('build false skips em build even without the CLI installed', () => {
+  const result = runBuild(undefined, 'false')
+  assert.equal(result.status, 0, result.stderr)
+})
+
+test('rejects unsupported build values rather than silently skipping', () => {
+  const result = runBuild(undefined, 'no')
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /true or false/)
 })
 
 test('fails the check when em build fails', () => {

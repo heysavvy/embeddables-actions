@@ -16,4 +16,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test embeddables-build/__tests__/*.test.mjs embeddables-deploy/__tests__/*.test.mjs
+      - run: node --test embeddables-deploy/__tests__/*.test.mjs
