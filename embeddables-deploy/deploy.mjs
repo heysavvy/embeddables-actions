@@ -14,11 +14,25 @@ const API_VERSION = '2022-11-28'
 const HOSTING_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const APP_KEYS = new Set(['slug', 'server', 'client', 'install', 'dev'])
 
+/** camelCase names still accepted in config.yaml and schema.yaml. snake_case wins when both are present. */
+const LEGACY_CONFIG_KEYS = {
+  projectId: 'project_id',
+  enabledModules: 'enabled_modules',
+  protocolFieldId: 'protocol_field_id',
+  includeInCookies: 'include_in_cookies',
+  registryId: 'registry_id',
+  minLength: 'min_length',
+  maxLength: 'max_length',
+  oneOf: 'one_of',
+  maxSize: 'max_size',
+  recordSessionReplay: 'record_session_replay',
+}
+
 export function readPreviewConfig(text, appSlug) {
   const document = parseConfigDocument(text)
-  const projectId = document.projectId
+  const projectId = document.project_id
   if (typeof projectId !== 'string' || projectId === '') {
-    throw new Error('embeddables/config.yaml has no projectId.')
+    throw new Error('embeddables/config.yaml has no project_id.')
   }
 
   const apps = hostingApps(document.hosting)
@@ -101,6 +115,7 @@ export function assembleDeployConfig(configText, readSchema) {
     if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
       throw new Error(`${label} could not be parsed.`)
     }
+    rewriteLegacyConfigKeys(schema, label)
     const { id: schemaId, name: _schemaName, fields, ...schemaMetadata } = schema
     if (schemaId !== undefined && schemaId !== id) throw new Error(`${label} id does not match.`)
     return { id, name: form.name, ...schemaMetadata, fields }
@@ -182,7 +197,37 @@ function parseConfigDocument(text) {
   if (!document || typeof document !== 'object' || Array.isArray(document)) {
     throw new Error('embeddables/config.yaml must be a top-level mapping.')
   }
+  rewriteLegacyConfigKeys(document, 'embeddables/config.yaml')
   return document
+}
+
+/**
+ * Renames legacy camelCase keys to the documented snake_case names.
+ * An own snake_case property wins, including "" and undefined. Keys inside a
+ * one_of answer are application data and are left unchanged.
+ */
+function rewriteLegacyConfigKeys(value, source) {
+  if (Array.isArray(value)) {
+    for (const item of value) rewriteLegacyConfigKeys(item, source)
+    return
+  }
+  if (!value || typeof value !== 'object') return
+  if (Object.hasOwn(value, '__proto__')) {
+    throw new Error(`${source} contains a "__proto__" key.`)
+  }
+
+  for (const legacy of Object.keys(LEGACY_CONFIG_KEYS)) {
+    if (!Object.hasOwn(value, legacy)) continue
+    const snake = LEGACY_CONFIG_KEYS[legacy]
+    if (!Object.hasOwn(value, snake)) value[snake] = value[legacy]
+    delete value[legacy]
+  }
+
+  for (const key of Object.keys(value)) {
+    // * Answer keys are application data, not schema keys.
+    if (key === 'one_of') continue
+    rewriteLegacyConfigKeys(value[key], source)
+  }
 }
 
 function hostingApps(hosting) {

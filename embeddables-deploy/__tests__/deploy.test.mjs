@@ -40,6 +40,38 @@ test('readPreviewConfig reads the only hosting app', () => {
   })
 })
 
+test('readPreviewConfig reads project_id and lets it win over projectId', () => {
+  const snakeId = '00000000-0000-4000-8000-000000000002'
+  assert.equal(
+    readPreviewConfig(CONFIG.replace('projectId:', 'project_id:')).projectId,
+    PROJECT_ID,
+  )
+  const both = CONFIG.replace(
+    `projectId: "${PROJECT_ID}"`,
+    `project_id: "${snakeId}"\nprojectId: "${PROJECT_ID}"`,
+  )
+  assert.equal(readPreviewConfig(both).projectId, snakeId)
+  const empty = CONFIG.replace(
+    `projectId: "${PROJECT_ID}"`,
+    `project_id: ""\nprojectId: "${PROJECT_ID}"`,
+  )
+  assert.throws(
+    () => readPreviewConfig(empty),
+    { message: 'embeddables/config.yaml has no project_id.' },
+  )
+})
+
+test('readPreviewConfig rejects an own __proto__ key', () => {
+  const text = CONFIG.replace(
+    `projectId: "${PROJECT_ID}"`,
+    `projectId: "${PROJECT_ID}"\n__proto__:\n  polluted: true`,
+  )
+  assert.throws(
+    () => readPreviewConfig(text),
+    { message: 'embeddables/config.yaml contains a "__proto__" key.' },
+  )
+})
+
 test('readPreviewConfig requires the app input when several apps are listed', () => {
   const text = [
     CONFIG.trimEnd(),
@@ -372,6 +404,49 @@ test('assembleDeployConfig rejects a schema whose id does not match', () => {
     () => assembleDeployConfig(CONFIG_WITH_FORM, () => 'id: other\nfields: []\n'),
     { message: `embeddables/forms/${FORM_ID}/schema.yaml id does not match.` },
   )
+})
+
+test('assembleDeployConfig uploads snake_case keys and leaves one_of answers unchanged', () => {
+  const schema = [
+    `id: ${FORM_ID}`,
+    'fields:',
+    '  - key: email',
+    '    protocolFieldId: field_email',
+    '    oneOf:',
+    '      - value: a',
+    '        protocolFieldId: keep',
+    '        includeInCookies: true',
+    '    minLength: 1',
+    '',
+  ].join('\n')
+  const output = assembleDeployConfig(CONFIG_WITH_FORM, () => schema)
+  const document = JSON.parse(output)
+  assert.equal(document.project_id, PROJECT_ID)
+  assert.equal(Object.hasOwn(document, 'projectId'), false)
+  assert.deepEqual(document.forms, [
+    {
+      id: FORM_ID,
+      name: 'Quiz form',
+      fields: [
+        {
+          key: 'email',
+          protocol_field_id: 'field_email',
+          one_of: [{ value: 'a', protocolFieldId: 'keep', includeInCookies: true }],
+          min_length: 1,
+        },
+      ],
+    },
+  ])
+
+  const empty = CONFIG_WITH_PAGES.replace(
+    `projectId: "${PROJECT_ID}"`,
+    `project_id: ""\nprojectId: "${PROJECT_ID}"`,
+  )
+  const emptyDocument = JSON.parse(assembleDeployConfig(empty, () => {
+    throw new Error('no schema should be read')
+  }))
+  assert.equal(emptyDocument.project_id, '')
+  assert.equal(Object.hasOwn(emptyDocument, 'projectId'), false)
 })
 
 test('assembleDeployConfig rejects schema YAML that does not parse', () => {
