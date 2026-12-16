@@ -452,6 +452,41 @@ test('assembleDeployConfig uploads snake_case keys and leaves one_of answers unc
   assert.equal(Object.hasOwn(emptyDocument, 'projectId'), false)
 })
 
+test('assembleDeployConfig rejects __proto__ inside a one_of answer', () => {
+  const schema = [
+    `id: ${FORM_ID}`,
+    'fields:',
+    '  - key: choice',
+    '    one_of:',
+    '      - value: a',
+    '        __proto__:',
+    '          polluted: true',
+    '',
+  ].join('\n')
+  assert.throws(
+    () => assembleDeployConfig(CONFIG_WITH_FORM, () => schema),
+    { message: `embeddables/forms/${FORM_ID}/schema.yaml contains a "__proto__" key.` },
+  )
+})
+
+test('assembleDeployConfig leaves keys unchanged on an aliased one_of answer', () => {
+  const schema = [
+    `id: ${FORM_ID}`,
+    'fields:',
+    '  - &shared',
+    '    key: source',
+    '    protocolFieldId: field_email',
+    '  - key: target',
+    '    one_of: [*shared]',
+    '',
+  ].join('\n')
+  const document = JSON.parse(assembleDeployConfig(CONFIG_WITH_FORM, () => schema))
+  assert.deepEqual(document.forms[0].fields, [
+    { key: 'source', protocol_field_id: 'field_email' },
+    { key: 'target', one_of: [{ key: 'source', protocolFieldId: 'field_email' }] },
+  ])
+})
+
 test('assembleDeployConfig rejects schema YAML that does not parse', () => {
   assert.throws(
     () => assembleDeployConfig(CONFIG_WITH_FORM, () => 'fields: [\n'),

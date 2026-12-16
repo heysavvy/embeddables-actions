@@ -206,14 +206,52 @@ function parseConfigDocument(text) {
 // An own snake_case property wins, including "" and undefined. Keys inside a
 // one_of answer are application data and are left unchanged.
 function rewriteLegacyConfigKeys(value, source) {
+  // * A YAML alias can make an answer and a field the same object. Copy answers
+  // * before any in-place rename so the field rewrite cannot change them.
+  detachOneOfAnswers(value, source)
+  renameLegacyKeys(value, source)
+}
+
+function rejectProtoKey(value, source) {
+  if (value && typeof value === 'object' && Object.hasOwn(value, '__proto__')) {
+    throw new Error(`${source} contains a "__proto__" key.`)
+  }
+}
+
+function detachOneOfAnswers(value, source) {
   if (Array.isArray(value)) {
-    for (const item of value) rewriteLegacyConfigKeys(item, source)
+    for (const item of value) detachOneOfAnswers(item, source)
     return
   }
   if (!value || typeof value !== 'object') return
-  if (Object.hasOwn(value, '__proto__')) {
-    throw new Error(`${source} contains a "__proto__" key.`)
+  rejectProtoKey(value, source)
+  for (const key of ['one_of', 'oneOf']) {
+    if (Object.hasOwn(value, key)) value[key] = copyAnswer(value[key], source)
   }
+  for (const key of Object.keys(value)) {
+    if (key === 'one_of' || key === 'oneOf') continue
+    detachOneOfAnswers(value[key], source)
+  }
+}
+
+function copyAnswer(value, source) {
+  if (Array.isArray(value)) return value.map((item) => copyAnswer(item, source))
+  if (!value || typeof value !== 'object') return value
+  rejectProtoKey(value, source)
+  const copy = {}
+  for (const key of Object.keys(value)) {
+    copy[key] = copyAnswer(value[key], source)
+  }
+  return copy
+}
+
+function renameLegacyKeys(value, source) {
+  if (Array.isArray(value)) {
+    for (const item of value) renameLegacyKeys(item, source)
+    return
+  }
+  if (!value || typeof value !== 'object') return
+  rejectProtoKey(value, source)
 
   for (const legacy of Object.keys(LEGACY_CONFIG_KEYS)) {
     if (!Object.hasOwn(value, legacy)) continue
@@ -224,9 +262,22 @@ function rewriteLegacyConfigKeys(value, source) {
 
   for (const key of Object.keys(value)) {
     // * Answer keys are application data, not schema keys.
-    if (key === 'one_of') continue
-    rewriteLegacyConfigKeys(value[key], source)
+    if (key === 'one_of') {
+      rejectProtoTree(value[key], source)
+      continue
+    }
+    renameLegacyKeys(value[key], source)
   }
+}
+
+function rejectProtoTree(value, source) {
+  if (Array.isArray(value)) {
+    for (const item of value) rejectProtoTree(item, source)
+    return
+  }
+  if (!value || typeof value !== 'object') return
+  rejectProtoKey(value, source)
+  for (const key of Object.keys(value)) rejectProtoTree(value[key], source)
 }
 
 function hostingApps(hosting) {
