@@ -29,6 +29,7 @@ Set `build: 'true'` to run the repository's installed `em build` before uploadin
          client: build/client
    ```
 
+   <!-- * Legacy fallback to incorrect cased keys, to be removed -->
    Documented config keys are snake_case. `projectId` still works. When both names are present, `project_id` wins.
    `server` and `client` are build output folders, relative to the repository root.
    `install` and `dev` are optional shell commands. Edit sessions use them to install

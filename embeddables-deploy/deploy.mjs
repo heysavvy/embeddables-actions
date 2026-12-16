@@ -14,7 +14,8 @@ const API_VERSION = '2022-11-28'
 const HOSTING_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const APP_KEYS = new Set(['slug', 'server', 'client', 'install', 'dev'])
 
-/** camelCase names still accepted in config.yaml and schema.yaml. snake_case wins when both are present. */
+// * Legacy fallback to incorrect cased keys, to be removed
+// The documented key wins when both are present.
 const LEGACY_CONFIG_KEYS = {
   projectId: 'project_id',
   enabledModules: 'enabled_modules',
@@ -201,11 +202,9 @@ function parseConfigDocument(text) {
   return document
 }
 
-/**
- * Renames legacy camelCase keys to the documented snake_case names.
- * An own snake_case property wins, including "" and undefined. Keys inside a
- * one_of answer are application data and are left unchanged.
- */
+// * Legacy fallback to incorrect cased keys, to be removed
+// An own snake_case property wins, including "" and undefined. Keys inside a
+// one_of answer are application data and are left unchanged.
 function rewriteLegacyConfigKeys(value, source) {
   if (Array.isArray(value)) {
     for (const item of value) rewriteLegacyConfigKeys(item, source)

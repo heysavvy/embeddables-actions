@@ -21,6 +21,7 @@ import { parseDocument } from '../vendor/yaml.mjs'
 
 const PROJECT_ID = '00000000-0000-4000-8000-000000000001'
 
+// * Legacy fallback to incorrect cased keys, to be removed
 const CONFIG = [
   `projectId: "${PROJECT_ID}"`,
   'forms:',
@@ -331,6 +332,7 @@ test('deployConfigEnabled is off only for false', () => {
 
 const FORM_ID = 'form_1'
 
+// * Legacy fallback to incorrect cased keys, to be removed
 const CONFIG_WITH_PAGES = [
   `projectId: "${PROJECT_ID}"`,
   'forms:',
@@ -407,6 +409,7 @@ test('assembleDeployConfig rejects a schema whose id does not match', () => {
 })
 
 test('assembleDeployConfig uploads snake_case keys and leaves one_of answers unchanged', () => {
+  // * Legacy fallback to incorrect cased keys, to be removed
   const schema = [
     `id: ${FORM_ID}`,
     'fields:',
